@@ -15,13 +15,15 @@
 #include "Esfera.h"
 #include "Raqueta.h"
 
-#include "DatosMemCompartida.h"
 
 class CMundo  
 {
         int fifo_fd;
-        DatosMemCompartida* datos_mem;
+        int fifo_coords;
+        int fifo_comandos;
+        pthread_t thid1;
 public:
+	void RecibeComandosJugador();
 	void Init();
 	CMundo();
 	virtual ~CMundo();	

@@ -10,6 +10,7 @@
 #include <string.h>
 #include <math.h>
 #include <unistd.h>
+#include <sys/mman.h>
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -153,7 +154,18 @@ void CMundo::OnTimer(int value)
 		sprintf(mensaje, "Jugador 1 marca 1 punto, lleva un total de %d puntos.\n", puntos1);
 		write(fifo_fd, mensaje, strlen(mensaje)+1);
 	}
-
+	
+	if (datos_mem!=NULL) {
+	  datos_mem->esfera.centro.y = esfera.centro.y;
+          datos_mem->esfera.centro.x = esfera.centro.x;
+          datos_mem->raqueta1.y1 = jugador1.y1;
+          
+          if (datos_mem->accion == 1) {
+            OnKeyboardDown('w', 0, 0);
+          } else if (datos_mem->accion = -1) {
+            OnKeyboardDown('s', 0, 0);
+          }
+        }  
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
@@ -205,5 +217,15 @@ void CMundo::Init()
 	  perror("No puede abrirse el FIFO");
 	  exit(1);
         }
+        
+        int fd=open("memoria_tenis", O_CREAT | O_RDWR, 0666);
+        if(fd!=-1){
+          ftruncate(fd, sizeof(DatosMemCompartida));
+          datos_mem=(DatosMemCompartida*) mmap(NULL, sizeof(DatosMemCompartida), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+          
+          close(fd);
+        } else{
+          perror("Error al crear el archivo proyectado");
+        }  
         
 }

@@ -15,9 +15,12 @@
 #include "Esfera.h"
 #include "Raqueta.h"
 
+#include "DatosMemCompartida.h"
+
 class CMundo  
 {
         int fifo_fd;
+        DatosMemCompartida* datos_mem;
 public:
 	void Init();
 	CMundo();

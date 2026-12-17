@@ -27,9 +27,8 @@ CMundo::CMundo()
 CMundo::~CMundo()
 {
   close(fifo_fd);
-  close(fifo_coords);
-  unlink("fifo_coords");
-  close(fifo_comandos);
+  servidor.Close();
+  cliente.Close();
 }
 
 void CMundo::InitGL()
@@ -162,7 +161,7 @@ void CMundo::OnTimer(int value)
 	
 	char cad[200];
 	sprintf(cad,"%f %f %f %f %f %f %f %f %f %f %d %d", esfera.centro.x,esfera.centro.y, jugador1.x1,jugador1.y1,jugador1.x2,jugador1.y2,jugador2.x1,jugador2.y1,jugador2.x2,jugador2.y2, puntos1, puntos2);
-	write(fifo_coords, cad, sizeof(cad));  
+	cliente.Send(cad, sizeof(cad));
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
@@ -189,9 +188,9 @@ void* hilo_comandos(void* d)
 void CMundo::RecibeComandosJugador()
 {
         while(1) {
-          usleep(10);
           char cad[100];
-          read(fifo_comandos, cad, sizeof(cad));
+          int bytes = cliente.Receive(cad, sizeof(cad));
+          if (bytes <= 0) break; 
           unsigned char key;
           sscanf(cad, "%c", &key);
           if (key == 's') jugador1.velocidad.y = -4;
@@ -237,16 +236,20 @@ void CMundo::Init()
 	  exit(1);
         } 
         
-        mkfifo("fifo_coords", 0666);
-        if ((fifo_coords = open("fifo_coords", O_WRONLY)) < 0) {
-          perror("Error al abrir fifo_coords en servidor");
+        char ip[] = "127.0.0.1";
+        int port = 5000;
+        if (servidor.InitServer(ip, port) <0) {
+          printf("Error al iniciar el servidor socket\n");
           exit(1);
-        }  
+        }
         
-        mkfifo("fifo_comandos", 0666);
-        if ((fifo_comandos = open("fifo_comandos", O_RDONLY)) < 0) {
-          perror("Error al abrir fifo_comandos en servidor");
-          exit(1);
-        }  
+        cliente = servidor.Accept();
+        
+        char nombre[100];
+        int n = cliente.Receive(nombre, sizeof(nombre));
+        if (n > 0) {
+          nombre[n <100 ? n :99] = '\0';
+          printf("Cliente conectado: %s\n", nombre);
+        }
         pthread_create(&thid1, NULL, hilo_comandos, this);
 }

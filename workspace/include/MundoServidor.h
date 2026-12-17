@@ -15,12 +15,14 @@
 #include "Esfera.h"
 #include "Raqueta.h"
 
+#include "Socket.h"
+
 
 class CMundo  
 {
         int fifo_fd;
-        int fifo_coords;
-        int fifo_comandos;
+        Socket servidor;
+        Socket cliente;
         pthread_t thid1;
 public:
 	void RecibeComandosJugador();

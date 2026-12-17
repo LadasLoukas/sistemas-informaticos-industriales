@@ -26,9 +26,7 @@ CMundo::CMundo()
 
 CMundo::~CMundo()
 {
-  close(fifo_coords);
-  close(fifo_comandos);
-  unlink("fifo_comandos");
+  servidor.Close();
 }
 
 void CMundo::InitGL()
@@ -124,9 +122,11 @@ void CMundo::OnTimer(int value)
 {	
 	char cad[200];
 	
-	if (read(fifo_coords, cad, sizeof(cad)) > 0 ) {
-	  sscanf(cad,"%f %f %f %f %f %f %f %f %f %f %d %d", &esfera.centro.x,&esfera.centro.y, &jugador1.x1,&jugador1.y1,&jugador1.x2,&jugador1.y2, &jugador2.x1,&jugador2.y1,&jugador2.x2,&jugador2.y2, &puntos1, &puntos2); 
-	}
+	int n = servidor.Receive(cad, sizeof(cad));
+	if (n>0) {
+	  cad[n <200 ? n :199] = '\0';
+	  sscanf(cad, "%f %f %f %f %f %f %f %f %f %f %d %d", &esfera.centro.x, &esfera.centro.y, &jugador1.x1, &jugador1.y1, &jugador1.x2, &jugador1.y2, &jugador2.x1, &jugador2.y1, &jugador2.x2, &jugador2.y2, &puntos1, &puntos2);
+	}  
 	
 	if (datos_mem!=NULL) {
 	  datos_mem->esfera.centro.y = esfera.centro.y;
@@ -145,7 +145,7 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 {
 	char cad[100];
 	sprintf(cad, "%c", key);
-	write(fifo_comandos, cad, sizeof(cad));
+        servidor.Send(cad, sizeof(cad));
 }
 
 void CMundo::Init()
@@ -190,15 +190,20 @@ void CMundo::Init()
           perror("Error al crear el archivo proyectado");
         }  
         
-        if ((fifo_coords = open("fifo_coords", O_RDONLY)) < 0) {
-          perror("Error al abrir fifo_coords en cliente");
-          exit(1);
-        }  
+        char nombre[100] = {0};
+        printf("Introduce tu nombre: ");
+        fflush(stdout);
+        if (fgets(nombre, sizeof(nombre), stdin) != NULL) {
+          nombre[strcspn(nombre, "\n")] = '\0';
+        }
         
-        mkfifo("fifo_comandos", 0666);
-        if ((fifo_comandos = open("fifo_comandos", O_WRONLY)) < 0) {
-          perror("Error al abrir fifo_comandos en cliente");
+        char ip[]= "127.0.0.1";
+        int port = 5000;
+        if (servidor.Connect(ip, port) <0) {
+          printf("Error al conectar con el servidor\n");
           exit(1);
-        }  
+        }
+        
+        servidor.Send(nombre, sizeof(nombre));
         
 }

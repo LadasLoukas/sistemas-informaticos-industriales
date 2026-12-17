@@ -16,12 +16,12 @@
 #include "Raqueta.h"
 
 #include "DatosMemCompartida.h"
+#include "Socket.h"
 
 class CMundo  
 {
         DatosMemCompartida* datos_mem;
-        int fifo_coords;
-        int fifo_comandos;
+        Socket servidor;
 public:
 	void Init();
 	CMundo();

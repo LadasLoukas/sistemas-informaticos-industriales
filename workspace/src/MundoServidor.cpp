@@ -13,6 +13,8 @@
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <pthread.h>
+#include <signal.h>
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -27,9 +29,13 @@ CMundo::CMundo()
 CMundo::~CMundo()
 {
   close(fifo_fd);
+  pthread_mutex_lock(&mutex);
+  for (size_t i=0; i < conexiones.size(); i++) {
+    conexiones[i].Close();
+  }
+  pthread_mutex_unlock(&mutex);
   servidor.Close();
-  cliente.Close();
-}
+  }
 
 void CMundo::InitGL()
 {
@@ -161,7 +167,11 @@ void CMundo::OnTimer(int value)
 	
 	char cad[200];
 	sprintf(cad,"%f %f %f %f %f %f %f %f %f %f %d %d", esfera.centro.x,esfera.centro.y, jugador1.x1,jugador1.y1,jugador1.x2,jugador1.y2,jugador2.x1,jugador2.y1,jugador2.x2,jugador2.y2, puntos1, puntos2);
-	cliente.Send(cad, sizeof(cad));
+	pthread_mutex_lock(&mutex);
+	for (size_t i=0; i<conexiones.size(); i++) {
+	  conexiones[i].Send(cad, sizeof(cad));
+	}  
+        pthread_mutex_unlock(&mutex);
 }
 
 void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
@@ -178,27 +188,91 @@ void CMundo::OnKeyboardDown(unsigned char key, int x, int y)
 	}
 }
 
+struct DatosHilosCliente 
+{
+  CMundo* mundo;
+  int indice;
+};
+
+void* hilo_conexiones(void* d)
+{
+  CMundo* p = (CMundo*) d;
+  p->GestionaConexiones();
+  return NULL;
+}
+
 void* hilo_comandos(void* d)
 {
-        CMundo* p = (CMundo*) d;
-        p->RecibeComandosJugador();
+        DatosHilosCliente* datos = (DatosHilosCliente*) d;
+        CMundo* p = datos->mundo;
+        int indice = datos->indice;
+        delete datos;
+        p->RecibeComandosJugador(indice);
         return NULL;
 }
 
-void CMundo::RecibeComandosJugador()
+void CMundo::GestionaConexiones()
 {
-        while(1) {
-          char cad[100];
-          int bytes = cliente.Receive(cad, sizeof(cad));
-          if (bytes <= 0) break; 
-          unsigned char key;
-          sscanf(cad, "%c", &key);
-          if (key == 's') jugador1.velocidad.y = -4;
-          if (key == 'w') jugador1.velocidad.y = 4;
-          if (key == 'l') jugador2.velocidad.y = -4;
-          if (key == 'o') jugador2.velocidad.y = 4;
+    while (1) {
+        Socket nuevo_cliente = servidor.Accept();
+
+        char nombre[100];
+        int n = nuevo_cliente.Receive(nombre, sizeof(nombre));
+        if (n <= 0) {
+            nuevo_cliente.Close();
+            continue;
         }
-}        
+        nombre[n < 100 ? n : 99] = '\0';
+
+        pthread_mutex_lock(&mutex);
+        conexiones.push_back(nuevo_cliente);
+        nombres.push_back(std::string(nombre));
+        int indice = (int)conexiones.size() - 1;
+        pthread_mutex_unlock(&mutex);
+
+        printf("Cliente %d conectado: %s\n", indice, nombre);
+
+        DatosHilosCliente* datos = new DatosHilosCliente;
+        datos->mundo = this;
+        datos->indice = indice;
+        pthread_t thid_cliente;
+        pthread_create(&thid_cliente, NULL, hilo_comandos, datos);
+        pthread_detach(thid_cliente);
+    }
+}    
+
+void CMundo::RecibeComandosJugador(int indice)
+{
+    while (1) {
+        pthread_mutex_lock(&mutex);
+        if (indice >= (int)conexiones.size()) {
+            pthread_mutex_unlock(&mutex);
+            break;
+        }
+        Socket cliente_actual = conexiones[indice];
+        pthread_mutex_unlock(&mutex);
+
+        char cad[100];
+        int bytes = cliente_actual.Receive(cad, sizeof(cad));
+        if (bytes <= 0) {
+            pthread_mutex_lock(&mutex);
+            conexiones[indice].Close();
+            conexiones[indice] = cliente_actual;
+            pthread_mutex_unlock(&mutex);
+            break;
+        }
+
+        unsigned char key;
+        sscanf(cad, "%c", &key);
+        if (indice == 0) {
+            if (key == 's') jugador1.velocidad.y = -4;
+            if (key == 'w') jugador1.velocidad.y = 4;
+        } else if (indice == 1) {
+            if (key == 's' || key == 'l') jugador2.velocidad.y = -4;
+            if (key == 'w' || key == 'o') jugador2.velocidad.y = 4;
+        }
+    }
+}
 
 void CMundo::Init()
 {
@@ -236,6 +310,9 @@ void CMundo::Init()
 	  exit(1);
         } 
         
+        signal(SIGPIPE, SIG_IGN);
+        pthread_mutex_init(&mutex, NULL);
+        
         char ip[] = "127.0.0.1";
         int port = 5000;
         if (servidor.InitServer(ip, port) <0) {
@@ -243,13 +320,5 @@ void CMundo::Init()
           exit(1);
         }
         
-        cliente = servidor.Accept();
-        
-        char nombre[100];
-        int n = cliente.Receive(nombre, sizeof(nombre));
-        if (n > 0) {
-          nombre[n <100 ? n :99] = '\0';
-          printf("Cliente conectado: %s\n", nombre);
-        }
-        pthread_create(&thid1, NULL, hilo_comandos, this);
+        pthread_create(&thid1, NULL, hilo_conexiones, this);
 }

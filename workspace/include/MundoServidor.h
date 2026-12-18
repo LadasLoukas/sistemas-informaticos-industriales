@@ -8,6 +8,9 @@
 #include <vector>
 #include "Plano.h"
 
+#include <string>
+#include <pthread.h>
+
 #if _MSC_VER > 1000
 #pragma once
 #endif // _MSC_VER > 1000
@@ -21,11 +24,15 @@
 class CMundo  
 {
         int fifo_fd;
-        Socket servidor;
-        Socket cliente;
         pthread_t thid1;
+        pthread_mutex_t mutex;
 public:
-	void RecibeComandosJugador();
+        Socket servidor;
+        std::vector<Socket> conexiones;
+        std::vector<std::string> nombres;
+        
+        void GestionaConexiones();
+	void RecibeComandosJugador(int indice);
 	void Init();
 	CMundo();
 	virtual ~CMundo();	

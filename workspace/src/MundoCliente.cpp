@@ -185,6 +185,13 @@ void CMundo::Init()
           ftruncate(fd, sizeof(DatosMemCompartida));
           datos_mem=(DatosMemCompartida*) mmap(NULL, sizeof(DatosMemCompartida), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
           
+          if(datos_mem == MAP_FAILED) {
+            perror("Error en map");
+            datos_mem = NULL;
+          } else {
+              datos_mem->accion = 0;
+          }  
+          
           close(fd);
         } else{
           perror("Error al crear el archivo proyectado");
